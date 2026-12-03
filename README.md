@@ -2,7 +2,7 @@
 
 Two working prototypes for the Locsense challenge:
 
-- `agent/`: TEER Agent, an AI agent that fits, checks, standardizes and scores impedance measurements
+- `agent/`: Raw spectra AI software analyzer, an AI agent that fits, checks, standardizes and scores impedance measurements
 - `benchmark/`: Benchmark Platform, which shows typical TEER ranges per barrier model and platform
 
 All data is simulated. This is a pitch prototype, not a Locsense product.
