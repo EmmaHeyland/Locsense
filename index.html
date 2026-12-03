@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TEER Agent prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, exact, calm — a lab instrument readout that explains itself
+   IDEA: an instrument test report: raw signal in, certified number out
+   PICTURE: the working agent — its step log, the impedance fit and the benchmark curve
+   COLOUR and TYPE: white/black with one signal red for the standardized result; Archivo wide for numerals
+   LAYOUT: thick top rule, inputs left, report right; comparison band across labs at the foot */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#111111,#f1f1f1);--grey:light-dark(#6b6b6b,#9b9b9b);--soft:light-dark(#f2f2f2,#1a1a1a);--line:light-dark(#d9d9d9,#2c2c2c);--red:light-dark(#e4002b,#ff4d63);--ok:light-dark(#1d7a46,#4cc38a);--warn:light-dark(#b25e00,#f0a040)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{border-top:10px solid var(--ink);padding-bottom:12px}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0;font-stretch:112%;font-weight:800;text-wrap:balance}
+h2{font-size:22px;line-height:1.2;margin:0 0 12px;font-stretch:112%;font-weight:800}
+.sub{color:var(--grey);margin:8px 0 0;max-width:70ch}
+.main{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:clamp(20px,3vw,44px);padding-top:16px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{border-top:3px solid var(--ink);padding-top:14px}
+label{display:block;font-size:13px;color:var(--grey);margin:12px 0 4px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input[type=text],input[type=number],select{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);background:var(--bg);border-radius:4px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;margin-top:14px;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--ink)}
+.demos{display:grid;gap:6px}
+.demo{text-align:left;min-height:44px;padding:8px 12px;border:1px solid var(--line);background:var(--bg);border-radius:4px;cursor:pointer}
+.demo b{display:block;font-size:15px}.demo span{font-size:13px;color:var(--grey)}
+.demo[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--red)}
+.btn{min-height:48px;padding:10px 18px;border:0;border-radius:4px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;width:100%;margin-top:16px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.drop{border:1px dashed var(--grey);border-radius:4px;padding:12px;font-size:14px;color:var(--grey);margin-top:6px}
+.drop.on{border-color:var(--red);color:var(--ink)}
+.small{font-size:13px;color:var(--grey)}
+.log{list-style:none;margin:0;padding:0;border-top:3px solid var(--ink)}
+.log li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.log li .k{font-weight:700;font-stretch:112%}
+.log li .d{color:var(--grey);font-size:14px}
+.dot{width:12px;height:12px;border-radius:50%;margin-top:6px;background:var(--line)}
+.log li.run .dot{background:var(--red);animation:p 0.8s infinite alternate}
+.log li.done .dot{background:var(--ink)}
+.log li.warn .dot{background:var(--warn)}
+@keyframes p{to{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.log li.run .dot{animation:none}}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:3px solid var(--ink);margin-top:22px}
+@media(max-width:640px){.figs{grid-template-columns:minmax(0,1fr)}}
+.fig1{padding:14px 14px 14px 0;border-bottom:1px solid var(--line)}
+.fig1+.fig1{padding-left:14px;border-left:1px solid var(--line)}
+@media(max-width:640px){.fig1+.fig1{border-left:0;padding-left:0}}
+.fig1 .n{font-size:clamp(34px,4.6vw,54px);line-height:1;font-weight:800;font-stretch:112%;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fig1 .u{font-size:15px;font-weight:600;color:var(--grey);margin-left:4px}
+.fig1 .l{font-size:14px;margin-bottom:6px}
+.fig1.key .n{color:var(--red)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;margin-top:26px}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.short{min-height:220px}
+svg text{font-family:Archivo,system-ui,sans-serif}
+.bars .b{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.track{height:10px;background:var(--soft);border-radius:2px;overflow:hidden}.track i{display:block;height:100%;background:var(--ink)}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums}
+.flags{list-style:none;padding:0;margin:0}
+.flags li{padding:8px 0 8px 14px;border-left:3px solid var(--line);margin:6px 0;font-size:15px}
+.flags li.w{border-color:var(--warn)}.flags li.i{border-color:var(--grey)}.flags li.g{border-color:var(--ok)}
+.summary{font-size:17px;max-width:70ch;background:var(--soft);padding:16px 18px;border-radius:4px;margin-top:26px}
+.summary b{font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmp{border-top:10px solid var(--ink);background:var(--soft)}
+.cmpgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:32px;align-items:start}
+@media(max-width:760px){.cmpgrid{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:clamp(44px,7vw,80px);font-weight:800;font-stretch:112%;line-height:1;font-variant-numeric:tabular-nums}
+.big.red{color:var(--red)}
+.lab{margin:14px 0}.lab .t{font-weight:700;font-size:15px}
+.pair{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px;margin:4px 0}
+.pair .track{height:14px;background:var(--bg)}.pair .track i.raw{background:var(--grey)}.pair .track i.std{background:var(--red)}
+.pair .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{color:var(--grey);padding:40px 0}
+footer{color:var(--grey);font-size:13px}
+pre{overflow-x:auto;background:var(--soft);padding:10px;font-size:13px;border-radius:4px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <nav class="small" style="margin-bottom:14px"><a href="../" style="color:inherit">← All prototypes</a></nav>
+  <h1>TEER Agent: one barrier, one comparable number</h1>
+  <p class="sub">Prototype of an AI agent that takes raw impedance data from any lab or platform, fits it the same way, checks it, standardizes it and benchmarks it. Creathon concept for the Locsense challenge. All data here is simulated.</p>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="wrap main">
+  <aside>
+    <div class="panel">
+      <h2>1 · Choose a measurement</h2>
+      <div class="demos" id="demos"></div>
+      <label for="file">Or upload your own CSV (frequency, |Z|, phase)</label>
+      <div class="drop" id="drop"><input type="file" id="file" accept=".csv,.txt"><div id="fileinfo" class="small" style="margin-top:6px">Columns: freq_Hz, Z_ohm, phase_deg, optional sweep number.</div></div>
+      <button class="btn ghost" id="copycsv" type="button">Copy a sample CSV</button>
+    </div>
+    <div class="panel" style="margin-top:22px">
+      <h2>2 · Metadata</h2>
+      <label for="m-lab">Lab</label><input type="text" id="m-lab">
+      <label for="m-model">Cell model</label><select id="m-model"></select>
+      <label for="m-plat">Platform</label><select id="m-plat"></select>
+      <div class="row2">
+        <div><label for="m-area">Membrane area, cm²</label><input type="number" id="m-area" step="0.01" min="0.01"></div>
+        <div><label for="m-temp">Measured at, °C</label><input type="number" id="m-temp" step="0.5"></div>
+      </div>
+      <div class="row2">
+        <div><label for="m-batch">Cell batch</label><input type="text" id="m-batch"></div>
+        <div><label for="m-days">Days in culture</label><input type="number" id="m-days" min="0"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="m-kit"> Reference kit run this week</label>
+      <button class="btn" id="run" type="button">Run the agent</button>
+    </div>
+  </aside>
+
+  <div>
+    <h2>Agent run</h2>
+    <ol class="log" id="log"><li><span class="dot"></span><span><span class="k">Waiting for data</span><br><span class="d">Pick a lab on the left and press Run the agent.</span></span></li></ol>
+    <div id="report"></div>
+  </div>
+</div></section>
+
+<section class="band cmp"><div class="wrap">
+  <h2>Same barrier, three labs</h2>
+  <p class="sub" style="margin-top:0">The three demo labs grow the same iPSC blood-brain-barrier model (simulated true values 860 to 945 Ω·cm², close to real biological spread) on different platforms and at different temperatures. The agent runs on all three.</p>
+  <div id="cmp" class="empty">Calculating…</div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+  Prototype only. Measurements, platform factors, temperature coefficient (2 % per °C) and benchmark distributions are illustrative and simulated, not Locsense data. The fit is a real Nelder–Mead fit of R<sub>medium</sub> + (R<sub>TEER</sub> ∥ C<sub>cell</sub>) + electrode CPE, run in your browser.
+</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MODELS = {
+  ipsc:{name:'BBB · iPSC-derived endothelial', med:700, sd:0.45, n:214, labs:31},
+  d3:{name:'BBB · hCMEC/D3', med:35, sd:0.40, n:388, labs:57},
+  caco:{name:'Gut · Caco-2', med:550, sd:0.40, n:512, labs:73},
+  calu:{name:'Lung · Calu-3', med:600, sd:0.45, n:146, labs:22}
+};
+const PLATS = {
+  tw24:{name:'Transwell, 24-well', factor:1.00, area:0.33, cal:true},
+  chipB:{name:'In-house chip (Lab B)', factor:0.55, area:0.08, cal:true},
+  chipX:{name:'Commercial two-channel chip', factor:1.60, area:0.17, cal:true},
+  other:{name:'Other / not yet calibrated', factor:1.00, area:0.10, cal:false}
+};
+const ALPHA = 0.02;
+
+// ---------- seeded random + synthetic data ----------
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(r){let u=0,v=0;while(!u)u=r();while(!v)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+const FREQS = Array.from({length:46},(_,i)=>Math.pow(10,i/9));
+function model(p,f){ // p: {rm, rt, c, q, n}
+  const w=2*Math.PI*f, a=w*p.rt*p.c, d=1+a*a;
+  const cm=1/(p.q*Math.pow(w,p.n)), ang=p.n*Math.PI/2;
+  const re=p.rm+p.rt/d+cm*Math.cos(ang), im=-p.rt*a/d-cm*Math.sin(ang);
+  return {mag:Math.hypot(re,im), ph:Math.atan2(im,re)*180/Math.PI};
+}
+function gen(p,seed,opt={}){
+  const r=rng(seed), sweeps=[], drift=opt.drift||[1,1,1];
+  drift.forEach(k=>{
+    const q={...p, rt:p.rt*k}, mag=[], ph=[];
+    FREQS.forEach(f=>{
+      const z=model(q,f); let m=z.mag*(1+0.004*gauss(r)), a=z.ph+0.3*gauss(r);
+      if(opt.bubble && f>1e4){const s=Math.log10(f)-4; m*=1+0.45*s*(0.8+0.4*r()); a+=9*s*(0.6+0.8*r());}
+      mag.push(m); ph.push(a);
+    });
+    sweeps.push({mag,ph});
+  });
+  return {f:FREQS.slice(), sweeps};
+}
+const TRUE=900;
+const DEMOS = {
+  A:{title:'Lab A · academic', note:'Transwell, 37 °C, clean signal',
+     meta:{lab:'Lab A, university', model:'ipsc', plat:'tw24', area:0.33, temp:37, batch:'D12', days:10, kit:true},
+     data:gen({rm:150, rt:925*1.0/0.33, c:0.33e-6, q:2e-5, n:0.9}, 11)},
+  B:{title:'Lab B · pharma', note:'Own chip, room temperature, still settling',
+     meta:{lab:'Lab B, pharma R&D', model:'ipsc', plat:'chipB', area:0.08, temp:22, batch:'', days:8, kit:true},
+     data:gen({rm:900, rt:860*(1+ALPHA*15)*0.55/0.08, c:0.08e-6, q:5e-6, n:0.88}, 22, {drift:[1.05,1.0,0.95]})},
+  C:{title:'Lab C · CRO', note:'Commercial chip, air bubble at an electrode',
+     meta:{lab:'Lab C, contract research', model:'ipsc', plat:'chipX', area:0.17, temp:37, batch:'', days:'', kit:true},
+     data:gen({rm:400, rt:945*1.6/0.17, c:0.17e-6, q:1e-5, n:0.9}, 33, {bubble:true})}
+};
+
+// ---------- fitting ----------
+function nelder(fn,x0,step,iters){
+  const n=x0.length; let P=[x0.slice()];
+  for(let i=0;i<n;i++){const x=x0.slice();x[i]+=step;P.push(x)}
+  let V=P.map(fn);
+  for(let it=0;it<iters;it++){
+    const idx=[...P.keys()].sort((a,b)=>V[a]-V[b]); P=idx.map(i=>P[i]); V=idx.map(i=>V[i]);
+    const c=new Array(n).fill(0); for(let i=0;i<n;i++)for(let j=0;j<n;j++)c[j]+=P[i][j]/n;
+    const w=P[n], xr=c.map((v,j)=>v+(v-w[j])), fr=fn(xr);
+    if(fr<V[0]){const xe=c.map((v,j)=>v+2*(v-w[j])), fe=fn(xe); if(fe<fr){P[n]=xe;V[n]=fe}else{P[n]=xr;V[n]=fr}}
+    else if(fr<V[n-1]){P[n]=xr;V[n]=fr}
+    else{const xc=c.map((v,j)=>v+0.5*(w[j]-v)), fc=fn(xc);
+      if(fc<V[n]){P[n]=xc;V[n]=fc}
+      else{for(let i=1;i<=n;i++){P[i]=P[i].map((v,j)=>P[0][j]+0.5*(v-P[0][j]));V[i]=fn(P[i])}}}
+  }
+  const b=V.indexOf(Math.min(...V)); return {x:P[b], v:V[b]};
+}
+const unpack=x=>({rm:Math.exp(x[0]), rt:Math.exp(x[1]), c:Math.exp(x[2]), q:Math.exp(x[3]), n:0.5+0.5/(1+Math.exp(-x[4]))});
+function fit(f,mag,ph,keep){
+  const ids=f.map((_,i)=>i).filter(i=>keep[i]);
+  const cost=x=>{const p=unpack(x);let s=0;for(const i of ids){const z=model(p,f[i]);const a=Math.log10(mag[i])-Math.log10(z.mag), b=(ph[i]-z.ph)/90;s+=a*a+0.5*b*b}return s/ids.length};
+  const hi=ids[ids.length-1], rm0=mag[hi]*Math.cos(ph[hi]*Math.PI/180);
+  let re=0; ids.forEach(i=>{if(f[i]>=50)re=Math.max(re,mag[i]*Math.cos(ph[i]*Math.PI/180))});
+  const rt0=Math.max(re-rm0,10), lo=ids[0];
+  let best=null;
+  for(const c0 of [1/(2*Math.PI*150*rt0), 1/(2*Math.PI*600*rt0)]){
+    const x0=[Math.log(Math.max(rm0,1)),Math.log(rt0),Math.log(c0),Math.log(1/(mag[lo]*Math.pow(2*Math.PI*f[lo],0.9))),1.4];
+    let r=nelder(cost,x0,0.4,900); r=nelder(cost,r.x,0.1,600);
+    if(!best||r.v<best.v)best=r;
+  }
+  const p=unpack(best.x);
+  const res=f.map((fi,i)=>Math.log10(mag[i])-Math.log10(model(p,fi).mag));
+  return {p, rms:Math.sqrt(best.v), res};
+}
+
+// ---------- statistics ----------
+function erf(x){const t=1/(1+0.3275911*Math.abs(x));const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y}
+const pct=(v,m)=>100*0.5*(1+erf((Math.log(v)-Math.log(m.med))/(m.sd*Math.SQRT2)));
+const ord=n=>{const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])};
+const fmt=v=>v>=100?Math.round(v).toLocaleString('en-US'):v.toFixed(v>=10?1:2);
+
+// ---------- the agent ----------
+const A_bubble=b=>b?35:100;
+function analyse(data,meta){
+  const f=data.f, S=data.sweeps, n=S.length;
+  const mag=f.map((_,i)=>S.reduce((a,s)=>a+s.mag[i],0)/n), ph=f.map((_,i)=>S.reduce((a,s)=>a+s.ph[i],0)/n);
+  let keep=f.map(()=>true), r=fit(f,mag,ph,keep), excluded=0;
+  const hiIdx=f.map((x,i)=>i).filter(i=>f[i]>1e4);
+  const hiRms=Math.sqrt(hiIdx.reduce((a,i)=>a+r.res[i]**2,0)/Math.max(hiIdx.length,1));
+  const loRms=Math.sqrt(f.reduce((a,x,i)=>a+(x<=1e4?r.res[i]**2:0),0)/Math.max(f.filter(x=>x<=1e4).length,1));
+  const bubble=hiIdx.length>2 && hiRms>0.02 && hiRms>3*loRms;
+  if(bubble){keep=f.map(x=>x<=1e4);excluded=hiIdx.length;r=fit(f,mag,ph,keep)}
+  // drift: plateau real part per sweep
+  const plate=S.map(s=>{let m=0;f.forEach((x,i)=>{if(x>=50&&keep[i])m=Math.max(m,s.mag[i]*Math.cos(s.ph[i]*Math.PI/180))});return m-r.p.rm});
+  const mean=plate.reduce((a,b)=>a+b,0)/n, drift=n>1?Math.sqrt(plate.reduce((a,b)=>a+(b-mean)**2,0)/(n-1))/mean:0;
+  const plat=PLATS[meta.plat]||PLATS.other, mdl=MODELS[meta.model]||MODELS.ipsc;
+  const calibrated=plat.cal && meta.kit, factor=calibrated?plat.factor:1;
+  const area=+meta.area||plat.area, temp=isFinite(+meta.temp)&&meta.temp!==''?+meta.temp:37;
+  const unc=r.p.rt*area, t37=unc/(1+ALPHA*(37-temp)), std=t37/factor;
+  const P=pct(std,mdl);
+  const fields=['lab','model','plat','area','temp','batch','days'], filled=fields.filter(k=>String(meta[k]??'').trim()!=='');
+  const qFit=100*Math.exp(-r.rms/0.04);
+  const qStab=100*Math.exp(-drift/0.03), qArt=A_bubble(bubble);
+  const qPlaus=P>=2.5&&P<=97.5?100:Math.max(20,100-4*Math.min(Math.abs(P-2.5),Math.abs(P-97.5)));
+  const qCal=calibrated?100:30, qMeta=100*filled.length/fields.length;
+  const parts=[['Fit quality',qFit,.15],['Artifacts',qArt,.25],['Signal stability',qStab,.2],['Plausibility',qPlaus,.1],['Calibration',qCal,.15],['Metadata',qMeta,.15]];
+  const score=Math.round(parts.reduce((a,p)=>a+p[1]*p[2],0));
+  const flags=[];
+  if(bubble)flags.push(['w',`Distortion above 10 kHz, typical of an air bubble or poor electrode contact. ${excluded} points excluded and the circuit refitted.`,'a likely air bubble or poor electrode contact distorted the high frequencies']);
+  if(drift>0.03)flags.push(['w',`Barrier still changing: ${(drift*100).toFixed(1)} % variation between ${n} sweeps. Measure again once the layer has stabilised.`,'the barrier was still changing between sweeps, so measure again once it has stabilised']);
+  if(temp!==37)flags.push(['i',`Measured at ${temp} °C. Corrected to 37 °C (≈${(ALPHA*100).toFixed(0)} % per °C).`]);
+  if(!calibrated)flags.push(['w','No reference-kit calibration for this platform. Platform offset unknown, so cross-lab comparison is less certain.','the platform is not calibrated with the reference kit']);
+  if(filled.length<fields.length)flags.push(['i',`Missing metadata: ${fields.filter(k=>!filled.includes(k)).map(k=>({lab:'lab',model:'cell model',plat:'platform',area:'area',temp:'temperature',batch:'cell batch',days:'days in culture'}[k])).join(', ')}.`]);
+  if(P<2.5)flags.push(['w','TEER far below comparable setups. Check barrier formation or cell batch.','the value is far below comparable setups']);
+  if(P>97.5)flags.push(['w','TEER unusually high for this model. Check blank subtraction and area.','the value is unusually high for this model']);
+  if(!flags.some(x=>x[0]==='w'))flags.push(['g','No artifacts detected. Signal is clean and stable.']);
+  return {f,mag,ph,keep,r,excluded,bubble,drift,plat,mdl,calibrated,factor,area,temp,unc,t37,std,P,parts,score,flags,filled,fields,n};
+}
+
+// ---------- UI state ----------
+let current={key:'A', data:DEMOS.A.data};
+$('m-model').innerHTML=Object.entries(MODELS).map(([k,m])=>`<option value="${k}">${esc(m.name)}</option>`).join('');
+$('m-plat').innerHTML=Object.entries(PLATS).map(([k,p])=>`<option value="${k}">${esc(p.name)}</option>`).join('');
+function renderDemos(){
+  $('demos').innerHTML=Object.entries(DEMOS).map(([k,d])=>`<button type="button" class="demo" data-k="${k}" aria-pressed="${current.key===k}"><b>${esc(d.title)}</b><span>${esc(d.note)}</span></button>`).join('')
+    +(current.key==='upload'?`<button type="button" class="demo" aria-pressed="true"><b>Your upload</b><span>${esc(current.name)}</span></button>`:'');
+}
+function setMeta(m){$('m-lab').value=m.lab;$('m-model').value=m.model;$('m-plat').value=m.plat;$('m-area').value=m.area;$('m-temp').value=m.temp;$('m-batch').value=m.batch;$('m-days').value=m.days;$('m-kit').checked=m.kit}
+const getMeta=()=>({lab:$('m-lab').value,model:$('m-model').value,plat:$('m-plat').value,area:$('m-area').value,temp:$('m-temp').value,batch:$('m-batch').value,days:$('m-days').value,kit:$('m-kit').checked});
+$('demos').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;current={key:k,data:DEMOS[k].data};setMeta(DEMOS[k].meta);renderDemos();run()});
+$('m-plat').addEventListener('change',()=>{$('m-area').value=PLATS[$('m-plat').value].area});
+
+function parseCSV(text){
+  const rows=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(/[,;\t]/).map(s=>s.trim()));
+  const num=rows.filter(r=>r.length>=3&&r.slice(0,3).every(v=>v!==''&&isFinite(+v)));
+  if(num.length<8)throw new Error('Need at least 8 rows of numbers: frequency, |Z|, phase.');
+  const groups=new Map();
+  num.forEach(r=>{const s=r.length>3&&isFinite(+r[3])?+r[3]:1;if(!groups.has(s))groups.set(s,[]);groups.get(s).push(r.map(Number))});
+  const sets=[...groups.values()].map(g=>g.sort((a,b)=>a[0]-b[0]));
+  const f=sets[0].map(r=>r[0]), ok=sets.filter(g=>g.length===f.length);
+  return {f, sweeps:ok.map(g=>({mag:g.map(r=>Math.abs(r[1])), ph:g.map(r=>r[2]>0&&g.every(x=>x[2]>=0)?-r[2]:r[2])}))};
+}
+function loadFile(file){
+  const rd=new FileReader();
+  rd.onload=()=>{try{const d=parseCSV(String(rd.result));current={key:'upload',data:d,name:file.name};$('fileinfo').textContent=`${file.name}: ${d.f.length} frequencies, ${d.sweeps.length} sweep(s). Fill in the metadata, then run.`;setMeta({lab:'',model:'ipsc',plat:'other',area:PLATS.other.area,temp:37,batch:'',days:'',kit:false});renderDemos()}catch(err){$('fileinfo').textContent=err.message}};
+  rd.readAsText(file);
+}
+$('file').addEventListener('change',e=>{if(e.target.files[0])loadFile(e.target.files[0])});
+const drop=$('drop');
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',e=>{const fl=e.dataTransfer.files[0];if(fl)loadFile(fl)});
+$('copycsv').addEventListener('click',async()=>{
+  const d=DEMOS.A.data, lines=['freq_Hz,Z_ohm,phase_deg,sweep'];
+  d.sweeps.forEach((s,k)=>d.f.forEach((f,i)=>lines.push(`${f.toPrecision(4)},${s.mag[i].toFixed(1)},${s.ph[i].toFixed(2)},${k+1}`)));
+  try{await navigator.clipboard.writeText(lines.join('\n'));$('copycsv').textContent='Copied. Paste into a .csv file'}catch(e){$('copycsv').textContent='Copy blocked by the browser'}
+  setTimeout(()=>{$('copycsv').textContent='Copy a sample CSV'},2500);
+});
+
+// ---------- run with step log ----------
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?0:ms));
+let runId=0;
+async function run(){
+  const id=++runId, meta=getMeta();
+  $('run').disabled=true; $('report').innerHTML='';
+  const A=analyse(current.data,meta);
+  const steps=[
+    ['Reading raw impedance', `${A.f.length} frequencies × ${A.n} sweep(s), ${A.f[0]>=1?Math.round(A.f[0]):fmt(A.f[0])} Hz to ${fmt(A.f[A.f.length-1]/1000)} kHz`],
+    ['Checking metadata', `${A.filled.length} of ${A.fields.length} fields complete`, A.filled.length<A.fields.length],
+    ['Fitting equivalent circuit', `R_medium + (R_TEER ∥ C_cell) + electrode CPE, fit error ${(A.r.rms*230).toFixed(1)} %`],
+    ['Detecting artifacts', (A.bubble?`High-frequency distortion found, ${A.excluded} points excluded, refitted. `:'No distortion. ')+`Drift ${(A.drift*100).toFixed(1)} % between sweeps.`, A.bubble||A.drift>0.03],
+    ['Standardizing', `Area ${A.area} cm² · ${A.temp===37?'already at 37 °C':A.temp+' → 37 °C'} · platform factor ${A.factor.toFixed(2)}${A.calibrated?' from reference kit':' (not calibrated)'}`, !A.calibrated],
+    ['Benchmarking', `${ord(Math.round(A.P))} percentile of ${A.mdl.n} comparable datasets from ${A.mdl.labs} labs`],
+    ['Writing report', `Quality score ${A.score}/100`]
+  ];
+  const log=$('log'); log.innerHTML='';
+  for(const [k,d,w] of steps){
+    if(id!==runId)return;
+    const li=document.createElement('li'); li.className='run';
+    li.innerHTML=`<span class="dot"></span><span><span class="k"></span><br><span class="d">Working…</span></span>`;
+    li.querySelector('.k').textContent=k; log.appendChild(li);
+    await wait(520);
+    li.className=w?'warn':'done'; li.querySelector('.d').textContent=d;
+  }
+  if(id!==runId)return;
+  report(A,meta); $('run').disabled=false;
+}
+$('run').addEventListener('click',run);
+
+function report(A,meta){
+  const sc=A.score>=80?'High':A.score>=60?'Medium':'Low';
+  $('report').innerHTML=`
+  <div class="figs">
+    <div class="fig1"><div class="l">Uncorrected TEER</div><div class="n">${fmt(A.unc)}<span class="u">Ω·cm²</span></div><div class="small">fitted R<sub>TEER</sub> ${fmt(A.r.p.rt)} Ω × area</div></div>
+    <div class="fig1 key"><div class="l"><b>Standardized TEER</b></div><div class="n">${fmt(A.std)}<span class="u">Ω·cm²</span></div><div class="small">37 °C, platform-adjusted</div></div>
+    <div class="fig1"><div class="l">Quality score</div><div class="n">${A.score}<span class="u">/100</span></div><div class="small">${sc} confidence</div></div>
+  </div>
+  <div class="grid2">
+    <div><h2>Impedance fit</h2><div class="fig" id="bode"></div><p class="small">Dots: measured (mean of sweeps). Line: fitted circuit. Red: points the agent excluded.</p></div>
+    <div><h2>Why this score</h2><div class="bars">${A.parts.map(p=>`<div class="b"><span>${p[0]}</span><div class="track"><i style="width:${Math.round(p[1])}%"></i></div><span class="v">${Math.round(p[1])}</span></div>`).join('')}</div>
+      <h2 style="margin-top:22px">Flags</h2><ul class="flags">${A.flags.map(x=>`<li class="${x[0]}">${esc(x[1])}</li>`).join('')}</ul></div>
+  </div>
+  <div class="grid2">
+    <div><h2>Benchmark · ${esc(A.mdl.name)}</h2><div class="fig short" id="bench"></div><p class="small">Simulated distribution of ${A.mdl.n} standardized results from ${A.mdl.labs} labs.</p></div>
+    <div><h2>Fitted parameters</h2><table><tbody>
+      <tr><td>R<sub>medium</sub></td><td class="r">${fmt(A.r.p.rm)} Ω</td></tr>
+      <tr><td>R<sub>TEER</sub></td><td class="r">${fmt(A.r.p.rt)} Ω</td></tr>
+      <tr><td>C<sub>cell</sub></td><td class="r">${(A.r.p.c*1e6).toFixed(3)} µF</td></tr>
+      <tr><td>Electrode CPE Q / n</td><td class="r">${A.r.p.q.toExponential(2)} / ${A.r.p.n.toFixed(2)}</td></tr>
+      <tr><td>Platform factor</td><td class="r">${A.factor.toFixed(2)}</td></tr>
+    </tbody></table></div>
+  </div>
+  <div class="summary"><b>Agent summary.</b> ${esc(summary(A,meta))}</div>`;
+  observe('bode',el=>drawBode(el,A)); observe('bench',el=>drawBench(el,A));
+}
+function summary(A,meta){
+  const who=meta.lab?meta.lab:'This measurement';
+  let s=`${who}: the barrier reads ${fmt(A.std)} Ω·cm² after standardization (${fmt(A.unc)} Ω·cm² uncorrected), the ${ord(Math.round(A.P))} percentile for ${A.mdl.name} models. `;
+  s+=`Confidence is ${A.score>=80?'high':A.score>=60?'medium':'low'} (${A.score}/100). `;
+  const w=A.flags.filter(x=>x[0]==='w');
+  s+=w.length?`Main concern: ${w[0][2]}. `:'The result can be compared directly with other labs. ';
+  if(A.temp!==37||A.factor!==1)s+=`Most of the gap to the raw value comes from ${[A.temp!==37?'the measuring temperature':'',A.factor!==1?'the platform geometry':''].filter(Boolean).join(' and ')}.`;
+  return s;
+}
+
+// ---------- charts ----------
+const obs=[];
+function observe(id,fn){const el=$(id);if(!el)return;const ro=new ResizeObserver(()=>fn(el));ro.observe(el);obs.push(ro)}
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#888';
+function drawBode(el,A){
+  const W=el.clientWidth,H=el.clientHeight; if(!W)return;
+  const narrow=W<520, L=narrow?40:52, R=12, T=10, gap=26, h1=(H-T-gap-28)*0.62, h2=(H-T-gap-28)*0.38;
+  const X=f=>L+(Math.log10(f)-0)/(5)*(W-L-R);
+  const lm=A.mag.map(Math.log10), lo=Math.floor(Math.min(...lm)*2)/2, hi=Math.ceil(Math.max(...lm)*2)/2;
+  const Y1=v=>T+(hi-Math.log10(v))/(hi-lo)*h1, y2o=T+h1+gap, Y2=a=>y2o+(-a)/90*h2;
+  const ink=css('--ink'),grey=css('--grey'),line=css('--line'),red=css('--red');
+  let s='';
+  [0,1,2,3,4,5].forEach(d=>{const x=X(10**d);s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${y2o+h2}" stroke="${line}"/>`;s+=`<text x="${x}" y="${H-8}" font-size="12" text-anchor="middle" fill="${grey}">${['1','10','100','1k','10k','100k'][d]}${d===5&&!narrow?' Hz':''}</text>`});
+  for(let v=Math.ceil(lo);v<=hi;v++){const y=Y1(10**v);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${line}"/><text x="${L-6}" y="${y+4}" font-size="12" text-anchor="end" fill="${grey}">${v>=3?(10**(v-3))+'k':10**v}</text>`}
+  [0,-45,-90].forEach(a=>{const y=Y2(a);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${line}"/><text x="${L-6}" y="${y+4}" font-size="12" text-anchor="end" fill="${grey}">${a}°</text>`});
+  s+=`<text x="${L+4}" y="${T+14}" font-size="12" fill="${grey}">|Z|, Ω</text><text x="${L+4}" y="${y2o-6}" font-size="12" fill="${grey}">Phase</text>`;
+  const fx=Array.from({length:160},(_,i)=>10**(i/159*5)), zz=fx.map(f=>model(A.r.p,f));
+  s+=`<path d="${fx.map((f,i)=>(i?'L':'M')+X(f).toFixed(1)+' '+Y1(zz[i].mag).toFixed(1)).join('')}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  s+=`<path d="${fx.map((f,i)=>(i?'L':'M')+X(f).toFixed(1)+' '+Math.min(Math.max(Y2(zz[i].ph),y2o-4),y2o+h2+4).toFixed(1)).join('')}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  A.f.forEach((f,i)=>{const c=A.keep[i]?grey:red;s+=`<circle cx="${X(f)}" cy="${Y1(A.mag[i])}" r="3" fill="${c}"/><circle cx="${X(f)}" cy="${Math.min(Math.max(Y2(A.ph[i]),y2o-4),y2o+h2+4)}" r="3" fill="${c}"/>`});
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Measured impedance and fitted circuit">${s}</svg>`;
+}
+function drawBench(el,A){
+  const W=el.clientWidth,H=el.clientHeight; if(!W)return;
+  const m=A.mdl, L=10,R=10,T=34,B=26, a=Math.log(m.med)-3*m.sd, b=Math.log(m.med)+3*m.sd;
+  const X=v=>L+(Math.log(v)-a)/(b-a)*(W-L-R), N=40, bw=(W-L-R)/N;
+  const ink=css('--ink'),grey=css('--grey'),red=css('--red'),soft=css('--line');
+  let s='';
+  for(let i=0;i<N;i++){const z=(a+(i+0.5)/N*(b-a)-Math.log(m.med))/m.sd, d=Math.exp(-z*z/2), h=d*(H-T-B);
+    const below=Math.exp(a+(i+1)/N*(b-a))<=A.std; s+=`<rect x="${L+i*bw+1}" y="${H-B-h}" width="${bw-2}" height="${h}" fill="${below?grey:soft}"/>`}
+  const vx=Math.min(Math.max(X(A.std),L),W-R);
+  s+=`<line x1="${vx}" x2="${vx}" y1="${T-6}" y2="${H-B}" stroke="${red}" stroke-width="2.5"/>`;
+  const lbl=`You: ${fmt(A.std)} · ${ord(Math.round(A.P))} pct`, anchor=vx>W*0.7?'end':vx<W*0.3?'start':'middle';
+  s+=`<text x="${vx}" y="${T-12}" font-size="13" font-weight="700" text-anchor="${anchor}" fill="${ink}">${lbl}</text>`;
+  const ticks=[m.med*Math.exp(-2*m.sd),m.med,m.med*Math.exp(2*m.sd)];
+  ticks.forEach(t=>{s+=`<text x="${X(t)}" y="${H-6}" font-size="12" text-anchor="middle" fill="${grey}">${fmt(t)}</text>`});
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Benchmark distribution with your result">${s}</svg>`;
+}
+
+// ---------- comparison band ----------
+function compare(){
+  const R=Object.entries(DEMOS).map(([k,d])=>({k,t:d.title,A:analyse(d.data,d.meta)}));
+  const cv=a=>{const m=a.reduce((x,y)=>x+y,0)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))/m*100};
+  const raw=R.map(r=>r.A.unc), std=R.map(r=>r.A.std), mx=Math.max(...raw,...std)*1.08;
+  $('cmp').className='';
+  $('cmp').innerHTML=`<div class="cmpgrid">
+    <div><div class="small">Spread between labs (coefficient of variation)</div>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:8px">
+        <div><div class="big">${cv(raw).toFixed(0)}%</div><div class="small">before: each lab's own value</div></div>
+        <div><div class="big red">${cv(std).toFixed(0)}%</div><div class="small">after the agent</div></div>
+      </div></div>
+    <div>${R.map(r=>`<div class="lab"><div class="t">${esc(r.t)} <span class="small">· quality ${r.A.score}/100</span></div>
+      <div class="pair"><span>Uncorrected</span><div class="track"><i class="raw" style="width:${(r.A.unc/mx*100).toFixed(1)}%"></i></div><span class="v">${fmt(r.A.unc)}</span></div>
+      <div class="pair"><span>Standardized</span><div class="track"><i class="std" style="width:${(r.A.std/mx*100).toFixed(1)}%"></i></div><span class="v">${fmt(r.A.std)}</span></div></div>`).join('')}
+      <p class="small">Values in Ω·cm². Simulated true values: Lab A 925, Lab B 860, Lab C 945 Ω·cm².</p></div></div>`;
+}
+
+setMeta(DEMOS.A.meta); renderDemos();
+setTimeout(()=>{compare();run()},30);
+}
+</script>
+</body>
+</html>
